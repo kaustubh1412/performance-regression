@@ -1,0 +1,51 @@
+name: NPU Performance Regression Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  performance-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0 # Required for git bisect to access full history
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: pip install matplotlib pandas
+
+      - name: Build NPU Simulator & Compiler Stubs
+        run: make simulator
+
+      - name: Run Cycle-Accurate Simulator
+        run: ./build/npu_sim --workload tests/resnet50.onnx --output sim_telemetry.json
+
+      - name: Parse Telemetry & Check for Regressions
+        id: perf_check
+        run: python3 scripts/parse_telemetry.py --current sim_telemetry.json --baseline baseline/stable_metrics.json
+        continue-on-error: true # Allow pipeline to continue so we can trigger bisect if it fails
+
+      - name: Generate Performance Dashboard
+        run: python3 scripts/generate_dashboard.py --data sim_telemetry.json --output dashboard.html
+
+      - name: Upload Dashboard Artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: perf-dashboard
+          path: dashboard.html
+
+      - name: Automated Issue Triage (Git Bisect)
+        if: steps.perf_check.outcome == 'failure'
+        run: |
+          echo "Regression detected! Initiating automated git bisect..."
+          bash scripts/auto_bisect.sh
+          exit 1 # Fail the pipeline after bisect completes and reports the bad commit

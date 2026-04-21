@@ -1,0 +1,7 @@
+{
+    "execution_latency_cycles": 1450000,
+    "throughput_ops_per_cycle": 128.5,
+    "l1_cache_misses": 4500,
+    "l2_cache_misses": 1200,
+    "dram_bandwidth_utilization_pct": 82.4
+}
